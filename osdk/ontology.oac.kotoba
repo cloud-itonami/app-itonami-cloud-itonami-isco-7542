@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-7542
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.blastoperationschedulingcoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-7542")
+  (:iri-base "https://itonami.cloud/ns/blast-operation-scheduling-coordination#")
+
+  (class :blast-operation-scheduling-coordination/BlastOperationRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:blast-operation-scheduling-coordination/DomainGovernedArtifact])
+    (:primary-key :blast-operation-scheduling-coordination/entityId)
+    (:required [:blast-operation-scheduling-coordination/entityId :blast-operation-scheduling-coordination/operationCode :blast-operation-scheduling-coordination/siteLocation :blast-operation-scheduling-coordination/scheduledStart :blast-operation-scheduling-coordination/actualStart :blast-operation-scheduling-coordination/actualEnd :blast-operation-scheduling-coordination/outcomeStatus])
+    (:invariant "A blast operation record must transition through scheduled -> active -> completed|aborted; no direct skip from scheduled to completed is per")
+    (:meaning "Governs the state transitions of a blast operation record from scheduled through active to completed or aborted."))
+
+  (class :blast-operation-scheduling-coordination/CrewAssignment
+    (:extends [:kotoba/Resource])
+    (:implements [:blast-operation-scheduling-coordination/DomainGovernedArtifact])
+    (:primary-key :blast-operation-scheduling-coordination/entityId)
+    (:required [:blast-operation-scheduling-coordination/entityId :blast-operation-scheduling-coordination/crewMemberId :blast-operation-scheduling-coordination/roleCode :blast-operation-scheduling-coordination/assignmentWindowStart :blast-operation-scheduling-coordination/assignmentWindowEnd :blast-operation-scheduling-coordination/certificationLevel :blast-operation-scheduling-coordination/isOnDuty])
+    (:invariant "Any safety concern flag with severityLevel >= governorPolicy.safetyEscalationThreshold must be escalated before further blast operations at")
+    (:meaning "Enforces governor-gated escalation when a safety concern flag reaches or exceeds the configured severity threshold."))
+
+  (class :blast-operation-scheduling-coordination/SafetyConcernFlag
+    (:extends [:kotoba/Resource])
+    (:implements [:blast-operation-scheduling-coordination/DomainGovernedArtifact])
+    (:primary-key :blast-operation-scheduling-coordination/entityId)
+    (:required [:blast-operation-scheduling-coordination/entityId :blast-operation-scheduling-coordination/severityLevel :blast-operation-scheduling-coordination/concernCategory :blast-operation-scheduling-coordination/reportedBy :blast-operation-scheduling-coordination/reportedAt :blast-operation-scheduling-coordination/resolvedAt :blast-operation-scheduling-coordination/isResolved])
+    (:invariant "A crew assignment cannot be created if the crew member's certificationLevel is below the minimum required for the assigned roleCode.")
+    (:meaning "Validates that crew assignments meet minimum certification requirements for the assigned role code."))
+
+  (class :blast-operation-scheduling-coordination/EquipmentSupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:blast-operation-scheduling-coordination/DomainGovernedArtifact])
+    (:primary-key :blast-operation-scheduling-coordination/entityId)
+    (:required [:blast-operation-scheduling-coordination/entityId :blast-operation-scheduling-coordination/orderNumber :blast-operation-scheduling-coordination/itemDescription :blast-operation-scheduling-coordination/quantity :blast-operation-scheduling-coordination/unitCost :blast-operation-scheduling-coordination/orderedAt :blast-operation-scheduling-coordination/expectedDelivery])
+    (:invariant "Every equipment supply order must pass an item-description validation that rejects any entry matching explosive-material patterns.")
+    (:meaning "Ensures that equipment supply orders never contain explosive materials, maintaining the actor's scope boundary."))
+
+  (class :blast-operation-scheduling-coordination/BlastSiteProfile
+    (:extends [:kotoba/Resource])
+    (:implements [:blast-operation-scheduling-coordination/DomainGovernedArtifact])
+    (:primary-key :blast-operation-scheduling-coordination/entityId)
+    (:required [:blast-operation-scheduling-coordination/entityId :blast-operation-scheduling-coordination/siteName :blast-operation-scheduling-coordination/siteType :blast-operation-scheduling-coordination/geologicalClass :blast-operation-scheduling-coordination/activeStatus :blast-operation-scheduling-coordination/lastSurveyDate :blast-operation-scheduling-coordination/perimeterRadiusMeters])
+    (:invariant "At most one governor policy record may have isActive=true at any point in time; activating a new version must deactivate the prior active ve")
+    (:meaning "Manages version transitions of governor policies with audit trail and effective-date enforcement."))
+
+  (class :blast-operation-scheduling-coordination/GovernorPolicyRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:blast-operation-scheduling-coordination/DomainGovernedArtifact])
+    (:primary-key :blast-operation-scheduling-coordination/entityId)
+    (:required [:blast-operation-scheduling-coordination/entityId :blast-operation-scheduling-coordination/policyVersion :blast-operation-scheduling-coordination/maxConcurrentOperations :blast-operation-scheduling-coordination/safetyEscalationThreshold :blast-operation-scheduling-coordination/auditRetentionDays :blast-operation-scheduling-coordination/isActive :blast-operation-scheduling-coordination/effectiveFrom])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A policy record governing the blast-coordination actor, defining allowed operations, escalation thresholds, and audit requirements."))
+
+  (relation :blast-operation-scheduling-coordination/blastOperationHasCrewAssignment
+    (:from :blast-operation-scheduling-coordination/BlastOperationRecord)
+    (:to :blast-operation-scheduling-coordination/CrewAssignment)
+    (:foreign-key :blast-operation-scheduling-coordination/entityId))
+
+  (relation :blast-operation-scheduling-coordination/blastOperationHasSafetyConcern
+    (:from :blast-operation-scheduling-coordination/BlastOperationRecord)
+    (:to :blast-operation-scheduling-coordination/SafetyConcernFlag)
+    (:foreign-key :blast-operation-scheduling-coordination/entityId))
+
+  (relation :blast-operation-scheduling-coordination/blastSiteProfileHasBlastOperation
+    (:from :blast-operation-scheduling-coordination/BlastSiteProfile)
+    (:to :blast-operation-scheduling-coordination/BlastOperationRecord)
+    (:foreign-key :blast-operation-scheduling-coordination/entityId))
+
+  (relation :blast-operation-scheduling-coordination/blastOperationHasSupplyOrder
+    (:from :blast-operation-scheduling-coordination/BlastOperationRecord)
+    (:to :blast-operation-scheduling-coordination/EquipmentSupplyOrder)
+    (:foreign-key :blast-operation-scheduling-coordination/entityId))
+
+  (relation :blast-operation-scheduling-coordination/governorPolicyGovernsBlastOperation
+    (:from :blast-operation-scheduling-coordination/GovernorPolicyRecord)
+    (:to :blast-operation-scheduling-coordination/BlastOperationRecord)
+    (:foreign-key :blast-operation-scheduling-coordination/entityId))
+
+  (action :blast-operation-scheduling-coordination/log-blast-operation
+    (:target :blast-operation-scheduling-coordination/BlastOperationRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new blast operation record with scheduling details, site reference, and initial status. Does not authorize or execute any blast."))
+
+  (action :blast-operation-scheduling-coordination/assign-crew-to-operation
+    (:target :blast-operation-scheduling-coordination/CrewAssignment)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Links a crew member to a blast operation record with a specific role and time window. Validates certification level against role requirements."))
+
+  (action :blast-operation-scheduling-coordination/raise-safety-concern
+    (:target :blast-operation-scheduling-coordination/SafetyConcernFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a safety concern flag linked to a blast operation. Triggers governor escalation if severity exceeds configured threshold."))
+
+  (action :blast-operation-scheduling-coordination/resolve-safety-concern
+    (:target :blast-operation-scheduling-coordination/SafetyConcernFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Marks a safety concern flag as resolved with resolution notes. Requires governor approval for critical-severity concerns."))
+
+  (action :blast-operation-scheduling-coordination/place-equipment-supply-order
+    (:target :blast-operation-scheduling-coordination/EquipmentSupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new equipment or supply order linked to a blast operation. Validates that no explosive materials are included in the order."))
+
+  (action :blast-operation-scheduling-coordination/update-governor-policy
+    (:target :blast-operation-scheduling-coordination/GovernorPolicyRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new version of the governor policy record. Deactivates the previous active version and enforces audit trail."))
+
+)
